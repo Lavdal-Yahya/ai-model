@@ -8,7 +8,7 @@ import requests
 import json
 import time
 
-AI_SERVICE_URL = "http://localhost:5000"
+AI_SERVICE_URL = "http://localhost:8000"
 
 # Sample documents for testing
 SAMPLE_DOCUMENTS = {

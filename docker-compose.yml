@@ -1,0 +1,702 @@
+# version: '3.8'
+
+# # ============================================================================
+# # MAYANCONNECT - DOCKER COMPOSE CONFIGURATION
+# # ============================================================================
+# # This file orchestrates all services for the MayanConnect challenge
+# # AI Service implementation is complete below
+# # Other services need to be implemented by the development team
+# # ============================================================================
+
+# services:
+#   # ==========================================================================
+#   # AI SERVICES (COMPLETE IMPLEMENTATION)
+#   # ==========================================================================
+  
+#   # --------------------------------------------------------------------------
+#   # OLLAMA - Local LLM Engine (RUNNING ON HOST MACHINE)
+#   # --------------------------------------------------------------------------
+#   # Make sure:
+#   # 1. Ollama is installed on your machine
+#   # 2. Ollama service is running: ollama serve
+#   # 3. Model is pulled: ollama pull llama3.2:3b
+#   # 4. Ollama is accessible on port 11434
+#   #
+  
+#   # --------------------------------------------------------------------------
+#   # AI SERVICE - Document Analysis API (YOUR IMPLEMENTATION)
+#   # --------------------------------------------------------------------------
+#   # FastAPI service that provides document summarization and analysis
+#   # Connects to Ollama running on host machine (not in Docker)
+#   ai-service:
+#     build:
+#       context: ./ai-service
+#       dockerfile: Dockerfile
+#     container_name: mayanconnect-ai-service
+#     restart: unless-stopped
+    
+#     # Environment configuration
+#     environment:
+#       # Connect to Ollama on host machine
+#       # Use host.docker.internal to access host from container
+#       - OLLAMA_HOST=10.17.10.255:11434
+      
+#       # Model to use (make sure it's pulled: ollama pull llama3.2:3b)
+#       - MODEL_NAME=llama3.2:3b
+      
+#       # Maximum tokens in AI response
+#       - MAX_TOKENS=500
+      
+#       # Optional: Log level
+#       - LOG_LEVEL=info
+    
+#     # Allow access to host network for Ollama connection
+#     extra_hosts:
+#       - "host.docker.internal:host-gateway"
+    
+#     # Expose API port
+#     ports:
+#       - "5000:5000"
+    
+#     # Connect to shared network
+#     networks:
+#       - mayan-network
+    
+#     # Health check
+#     healthcheck:
+#       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+#       start_period: 40s
+    
+#     # Resource limits
+#     deploy:
+#       resources:
+#         limits:
+#           memory: 512M
+#         reservations:
+#           memory: 256M
+
+#   # ==========================================================================
+#   # MAYAN EDMS & SUPPORTING SERVICES (TO BE CONFIGURED)
+#   # ==========================================================================
+  
+#   # --------------------------------------------------------------------------
+#   # POSTGRESQL - Database for Mayan EDMS
+#   # --------------------------------------------------------------------------
+#   # Stores document metadata, user accounts, permissions
+#   # Development team should configure this
+#   postgres:
+#     image: postgres:13-alpine
+#     container_name: mayanconnect-postgres
+#     restart: unless-stopped
+    
+#     environment:
+#       # TODO: Development team - configure database credentials
+#       POSTGRES_DB: mayan
+#       POSTGRES_USER: mayan
+#       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    
+#     volumes:
+#       - postgres-data:/var/lib/postgresql/data
+    
+#     networks:
+#       - mayan-network
+    
+#     healthcheck:
+#       test: ["CMD-SHELL", "pg_isready -U mayan"]
+#       interval: 10s
+#       timeout: 5s
+#       retries: 5
+    
+#     # Not exposed externally for security
+#     # ports:
+#     #   - "5432:5432"
+
+#   # --------------------------------------------------------------------------
+#   # REDIS - Cache and Message Queue
+#   # --------------------------------------------------------------------------
+#   # Used by Mayan for caching and Celery task queue
+#   redis:
+#     image: redis:7-alpine
+#     container_name: mayanconnect-redis
+#     restart: unless-stopped
+    
+#     networks:
+#       - mayan-network
+    
+#     healthcheck:
+#       test: ["CMD", "redis-cli", "ping"]
+#       interval: 10s
+#       timeout: 5s
+#       retries: 5
+
+#   # --------------------------------------------------------------------------
+#   # MAYAN EDMS - Document Management System
+#   # --------------------------------------------------------------------------
+#   # Core document management system with OCR capabilities
+#   # Development team should configure this according to Mayan documentation
+#   mayan:
+#     image: mayanedms/mayanedms:4.5
+#     container_name: mayanconnect-mayan
+#     restart: unless-stopped
+    
+#     environment:
+#       # Database configuration
+#       MAYAN_DATABASE_ENGINE: django.db.backends.postgresql
+#       MAYAN_DATABASE_HOST: postgres
+#       MAYAN_DATABASE_NAME: mayan
+#       MAYAN_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+#       MAYAN_DATABASE_USER: mayan
+      
+#       # Redis configuration
+#       MAYAN_CELERY_BROKER_URL: redis://redis:6379/0
+#       MAYAN_CELERY_RESULT_BACKEND: redis://redis:6379/1
+      
+#       # Security
+#       MAYAN_ALLOWED_HOSTS: "*"
+      
+#       # TODO: Development team - add more Mayan configurations
+#       # - OCR settings
+#       # - Storage settings
+#       # - User permissions
+    
+#     volumes:
+#       - mayan-media:/var/lib/mayan
+    
+#     ports:
+#       - "8000:8000"
+    
+#     depends_on:
+#       postgres:
+#         condition: service_healthy
+#       redis:
+#         condition: service_healthy
+    
+#     networks:
+#       - mayan-network
+    
+#     healthcheck:
+#       test: ["CMD", "curl", "-f", "http://localhost:8000"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+#       start_period: 60s
+
+#   # ==========================================================================
+#   # AUTHENTICATION & CLIENT SERVICES (TO BE IMPLEMENTED BY DEV TEAM)
+#   # ==========================================================================
+  
+#   # --------------------------------------------------------------------------
+#   # AUTH BACKEND - User Authentication Service
+#   # --------------------------------------------------------------------------
+#   # Handles user login, JWT tokens, temporary access windows
+#   # Development team needs to implement this
+#   auth-backend:
+#     # TODO: Development team - implement authentication backend
+#     build:
+#       context: ./backend-auth
+#       dockerfile: Dockerfile
+#     container_name: mayanconnect-auth
+#     restart: unless-stopped
+    
+#     environment:
+#       # Database connection (can share Postgres or use separate DB)
+#       - DATABASE_URL=postgresql://auth_user:auth_pass@postgres:5432/auth_db
+      
+#       # JWT configuration
+#       - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-this}
+#       - JWT_EXPIRATION=3600
+      
+#       # Mayan API connection
+#       - MAYAN_API_URL=http://mayan:8000/api
+      
+#       # TODO: Add your auth service configurations
+    
+#     ports:
+#       - "3000:3000"
+    
+#     depends_on:
+#       - postgres
+    
+#     networks:
+#       - mayan-network
+    
+#     # Uncomment when implemented
+#     # healthcheck:
+#     #   test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+#     #   interval: 30s
+#     #   timeout: 10s
+#     #   retries: 3
+
+#   # --------------------------------------------------------------------------
+#   # CLIENT - Web Frontend Application
+#   # --------------------------------------------------------------------------
+#   # User interface that connects all services together
+#   # Development team needs to implement this
+#   client:
+#     # TODO: Development team - implement frontend
+#     build:
+#       context: ./client
+#       dockerfile: Dockerfile
+#     container_name: mayanconnect-client
+#     restart: unless-stopped
+    
+#     environment:
+#       # API endpoints (use service names for Docker network)
+#       - REACT_APP_MAYAN_API=http://mayan:8000/api
+#       - REACT_APP_AUTH_API=http://auth-backend:3000/api
+#       - REACT_APP_AI_API=http://ai-service:5000/api
+      
+#       # TODO: Add your client configurations
+    
+#     ports:
+#       - "80:80"
+    
+#     depends_on:
+#       - mayan
+#       - ai-service
+#       - auth-backend
+    
+#     networks:
+#       - mayan-network
+    
+#     # Uncomment when implemented
+#     # healthcheck:
+#     #   test: ["CMD", "curl", "-f", "http://localhost:80"]
+#     #   interval: 30s
+#     #   timeout: 10s
+#     #   retries: 3
+
+# # ============================================================================
+# # NETWORKS
+# # ============================================================================
+# # All services communicate on this private network
+# # Services reference each other by service name (e.g., http://ai-service:5000)
+# networks:
+#   mayan-network:
+#     driver: bridge
+#     name: mayanconnect-network
+
+# # ============================================================================
+# # VOLUMES - PERSISTENT DATA STORAGE
+# # ============================================================================
+# # Data persists even when containers are stopped/removed
+# volumes:
+#   # Ollama models - NOT NEEDED (Ollama runs on host)
+#   # ollama-models:
+#   #   driver: local
+#   #   name: mayanconnect-ollama-models
+  
+#   # PostgreSQL database files
+#   postgres-data:
+#     driver: local
+#     name: mayanconnect-postgres-data
+  
+#   # Mayan uploaded documents and media
+#   mayan-media:
+#     driver: local
+#     name: mayanconnect-mayan-media
+
+# # ============================================================================
+# # USAGE INSTRUCTIONS
+# # ============================================================================
+# # 
+# # FIRST TIME SETUP:
+# # 1. Run setup script to download Ollama model:
+# #    ./setup.sh
+# # 
+# # 2. Start all services:
+# #    docker-compose up -d
+# # 
+# # 3. Check service health:
+# #    docker-compose ps
+# # 
+# # EVERYDAY USE:
+# # - Start: docker-compose up -d
+# # - Stop: docker-compose down
+# # - View logs: docker-compose logs -f [service-name]
+# # - Restart service: docker-compose restart [service-name]
+# # 
+# # SERVICE ACCESS URLS:
+# # - AI Service API: http://localhost:5000
+# # - AI Service Docs: http://localhost:5000/docs
+# # - Mayan EDMS: http://localhost:8000
+# # - Auth Backend: http://localhost:3000
+# # - Client App: http://localhost:80
+# # - Ollama API: http://localhost:11434
+# # 
+# # TROUBLESHOOTING:
+# # - Check logs: docker-compose logs [service-name]
+# # - Restart service: docker-compose restart [service-name]
+# # - Rebuild service: docker-compose up -d --build [service-name]
+# # - Check health: docker-compose ps
+# # 
+# # AI SERVICE INTEGRATION:
+# # From other containers, use: http://ai-service:5000/api/analyze
+# # From host machine, use: http://localhost:5000/api/analyze
+# # 
+# # RESOURCE REQUIREMENTS:
+# # - RAM: Minimum 6GB, Recommended 8GB+
+# # - Disk: Minimum 10GB free space
+# # - CPU: 4+ cores recommended for good performance
+# # 
+# # ============================================================================
+
+
+
+
+
+version: '3.8'
+
+# ============================================================================
+# MAYANCONNECT - DOCKER COMPOSE CONFIGURATION
+# ============================================================================
+# This file orchestrates all services for the MayanConnect challenge
+# AI Service implementation is complete below
+# Other services need to be implemented by the development team
+# ============================================================================
+
+services:
+  # ==========================================================================
+  # AI SERVICES (COMPLETE IMPLEMENTATION)
+  # ==========================================================================
+  
+  # --------------------------------------------------------------------------
+  # OLLAMA - Local LLM Engine (RUNNING ON NETWORK AT 10.17.10.255:11434)
+  # --------------------------------------------------------------------------
+  # NOTE: Ollama is NOT running in Docker. It's installed on another machine.
+  # The AI service connects to it directly via IP address: 10.17.10.255:11434
+  # 
+  # Make sure:
+  # 1. Ollama is running on 10.17.10.255
+  # 2. Port 11434 is accessible from Docker containers
+  # 3. Model is pulled on that machine: ollama pull llama3.2:3b
+  # 4. Network allows Docker to reach 10.17.10.255
+  #
+  # No container needed - commented out below:
+  
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   container_name: mayanconnect-ollama
+  #   restart: unless-stopped
+  #   ports:
+  #     - "11434:11434"
+  #   volumes:
+  #     - ollama-models:/root/.ollama
+  #   networks:
+  #     - mayan-network
+
+  # --------------------------------------------------------------------------
+  # AI SERVICE - Document Analysis API (YOUR IMPLEMENTATION)
+  # --------------------------------------------------------------------------
+  # FastAPI service that provides document summarization and analysis
+  # Connects to Ollama running at 10.17.10.255:11434
+  ai-service:
+    build:
+      context: "."
+      dockerfile: Dockerfile
+    container_name: mayanconnect-ai-service
+    restart: unless-stopped
+    
+    # Environment configuration
+    environment:
+      # Connect to Ollama at specific IP address
+      - OLLAMA_HOST=10.17.10.255:11434
+      
+      # Model to use (make sure it's pulled: ollama pull llama3.2:3b)
+      - MODEL_NAME=llama3.2:3b
+      
+      # Maximum tokens in AI response
+      - MAX_TOKENS=500
+      
+      # Optional: Log level
+      - LOG_LEVEL=info
+    
+    # Expose API port
+    ports:
+      - "8000:8000"
+    
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  # ==========================================================================
+  # MAYAN EDMS & SUPPORTING SERVICES (TO BE CONFIGURED)
+  # ==========================================================================
+  
+  # --------------------------------------------------------------------------
+  # POSTGRESQL - Database for Mayan EDMS
+  # --------------------------------------------------------------------------
+  # Stores document metadata, user accounts, permissions
+  # Development team should configure this
+  # postgres:
+#     image: postgres:13-alpine
+#     container_name: mayanconnect-postgres
+#     restart: unless-stopped
+    
+#     environment:
+#       # TODO: Development team - configure database credentials
+#       POSTGRES_DB: mayan
+#       POSTGRES_USER: mayan
+#       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    
+#     volumes:
+#       - postgres-data:/var/lib/postgresql/data
+    
+#     networks:
+#       - mayan-network
+    
+#     healthcheck:
+#       test: ["CMD-SHELL", "pg_isready -U mayan"]
+#       interval: 10s
+#       timeout: 5s
+#       retries: 5
+    
+#     # Not exposed externally for security
+#     # ports:
+#     #   - "5432:5432"
+
+#   # --------------------------------------------------------------------------
+#   # REDIS - Cache and Message Queue
+#   # --------------------------------------------------------------------------
+#   # Used by Mayan for caching and Celery task queue
+# #   redis:
+# #     image: redis:7-alpine
+# #     container_name: mayanconnect-redis
+# #     restart: unless-stopped
+    
+# #     networks:
+# #       - mayan-network
+    
+#     healthcheck:
+#       test: ["CMD", "redis-cli", "ping"]
+#       interval: 10s
+#       timeout: 5s
+#       retries: 5
+
+#   # --------------------------------------------------------------------------
+# #   # MAYAN EDMS - Document Management System
+# #   # --------------------------------------------------------------------------
+# #   # Core document management system with OCR capabilities
+# #   # Development team should configure this according to Mayan documentation
+# #   mayan:
+# #     image: mayanedms/mayanedms:4.5
+# #     container_name: mayanconnect-mayan
+# #     restart: unless-stopped
+    
+# #     environment:
+# #       # Database configuration
+# #       MAYAN_DATABASE_ENGINE: django.db.backends.postgresql
+# #       MAYAN_DATABASE_HOST: postgres
+# #       MAYAN_DATABASE_NAME: mayan
+# #       MAYAN_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+#       MAYAN_DATABASE_USER: mayan
+      
+#       # Redis configuration
+#       MAYAN_CELERY_BROKER_URL: redis://redis:6379/0
+#       MAYAN_CELERY_RESULT_BACKEND: redis://redis:6379/1
+      
+#       # Security
+#       MAYAN_ALLOWED_HOSTS: "*"
+      
+#       # TODO: Development team - add more Mayan configurations
+#       # - OCR settings
+#       # - Storage settings
+#       # - User permissions
+    
+#     volumes:
+#       - mayan-media:/var/lib/mayan
+    
+#     ports:
+#       - "8000:8000"
+    
+#     depends_on:
+#       postgres:
+#         condition: service_healthy
+#       redis:
+#         condition: service_healthy
+    
+#     networks:
+#       - mayan-network
+    
+#     healthcheck:
+#       test: ["CMD", "curl", "-f", "http://localhost:8000"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+#       start_period: 60s
+
+#   # ==========================================================================
+#   # AUTHENTICATION & CLIENT SERVICES (TO BE IMPLEMENTED BY DEV TEAM)
+#   # ==========================================================================
+  
+#   # --------------------------------------------------------------------------
+#   # AUTH BACKEND - User Authentication Service
+#   # --------------------------------------------------------------------------
+#   # Handles user login, JWT tokens, temporary access windows
+#   # Development team needs to implement this
+# #   auth-backend:
+# #     # TODO: Development team - implement authentication backend
+# #     build:
+# #       context: ./backend-auth
+# #       dockerfile: Dockerfile
+# #     container_name: mayanconnect-auth
+# #     restart: unless-stopped
+    
+# #     environment:
+# #       # Database connection (can share Postgres or use separate DB)
+# #       - DATABASE_URL=postgresql://auth_user:auth_pass@postgres:5432/auth_db
+      
+# #       # JWT configuration
+# #       - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-this}
+# #       - JWT_EXPIRATION=3600
+      
+# #       # Mayan API connection
+# #       - MAYAN_API_URL=http://mayan:8000/api
+      
+# #       # TODO: Add your auth service configurations
+    
+# #     ports:
+# #       - "3000:3000"
+    
+# #     depends_on:
+# #       - postgres
+    
+# #     networks:
+# #       - mayan-network
+    
+# #     # Uncomment when implemented
+# #     # healthcheck:
+# #     #   test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+# #     #   interval: 30s
+# #     #   timeout: 10s
+# #     #   retries: 3
+
+#   # --------------------------------------------------------------------------
+#   # CLIENT - Web Frontend Application
+#   # --------------------------------------------------------------------------
+#   # User interface that connects all services together
+#   # Development team needs to implement this
+# #   client:
+# #     # TODO: Development team - implement frontend
+# #     build:
+# #       context: ./client
+# #       dockerfile: Dockerfile
+# #     container_name: mayanconnect-client
+# #     restart: unless-stopped
+    
+#     environment:
+#       # API endpoints (use service names for Docker network)
+#       - REACT_APP_MAYAN_API=http://mayan:8000/api
+#       - REACT_APP_AUTH_API=http://auth-backend:3000/api
+#       - REACT_APP_AI_API=http://ai-service:5000/api
+      
+#       # TODO: Add your client configurations
+    
+#     ports:
+#       - "80:80"
+    
+#     depends_on:
+#       - mayan
+#       - ai-service
+#       - auth-backend
+    
+#     networks:
+#       - mayan-network
+    
+#     # Uncomment when implemented
+#     # healthcheck:
+#     #   test: ["CMD", "curl", "-f", "http://localhost:80"]
+#     #   interval: 30s
+#     #   timeout: 10s
+#     #   retries: 3
+
+# # ============================================================================
+# # NETWORKS
+# # ============================================================================
+# # All services communicate on this private network
+# # Services reference each other by service name (e.g., http://ai-service:5000)
+# networks:
+#   mayan-network:
+#     driver: bridge
+#     name: mayanconnect-network
+
+# # ============================================================================
+# # VOLUMES - PERSISTENT DATA STORAGE
+# # ============================================================================
+# # Data persists even when containers are stopped/removed
+# volumes:
+#   # Ollama models - NOT NEEDED (Ollama runs on host)
+#   # ollama-models:
+#   #   driver: local
+#   #   name: mayanconnect-ollama-models
+  
+#   # PostgreSQL database files
+#   postgres-data:
+#     driver: local
+#     name: mayanconnect-postgres-data
+  
+#   # Mayan uploaded documents and media
+#   mayan-media:
+#     driver: local
+#     name: mayanconnect-mayan-media
+
+# # ============================================================================
+# # USAGE INSTRUCTIONS
+# # ============================================================================
+# # 
+# # FIRST TIME SETUP:
+# # 1. Run setup script to download Ollama model:
+# #    ./setup.sh
+# # 
+# # 2. Start all services:
+# #    docker-compose up -d
+# # 
+# # 3. Check service health:
+# #    docker-compose ps
+# # 
+# # EVERYDAY USE:
+# # - Start: docker-compose up -d
+# # - Stop: docker-compose down
+# # - View logs: docker-compose logs -f [service-name]
+# # - Restart service: docker-compose restart [service-name]
+# # 
+# # SERVICE ACCESS URLS:
+# # - AI Service API: http://localhost:5000
+# # - AI Service Docs: http://localhost:5000/docs
+# # - Mayan EDMS: http://localhost:8000
+# # - Auth Backend: http://localhost:3000
+# # - Client App: http://localhost:80
+# # - Ollama API: http://localhost:11434
+# # 
+# # TROUBLESHOOTING:
+# # - Check logs: docker-compose logs [service-name]
+# # - Restart service: docker-compose restart [service-name]
+# # - Rebuild service: docker-compose up -d --build [service-name]
+# # - Check health: docker-compose ps
+# # 
+# # AI SERVICE INTEGRATION:
+# # From other containers, use: http://ai-service:5000/api/analyze
+# # From host machine, use: http://localhost:5000/api/analyze
+# # 
+# # RESOURCE REQUIREMENTS:
+# # - RAM: Minimum 6GB, Recommended 8GB+
+# # - Disk: Minimum 10GB free space
+# # - CPU: 4+ cores recommended for good performance
+# # 
+# # ============================================================================

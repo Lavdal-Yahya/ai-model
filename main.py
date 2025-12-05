@@ -19,9 +19,9 @@ app.add_middleware(
 )
 
 # Configuration
-OLLAMA_HOST = os.getenv("OLLAMA_HOST", "ollama:11434")
-MODEL_NAME = os.getenv("MODEL_NAME", "llama3.2")
-MAX_TOKENS = int(os.getenv("MAX_TOKENS", "500"))
+OLLAMA_HOST = os.getenv("OLLAMA_HOST", "10.17.10.255:11434")
+MODEL_NAME = os.getenv("MODEL_NAME", "llama3.2:3b")
+MAX_TOKENS = int(os.getenv("MAX_TOKENS", "500")) 
 
 # Request/Response Models
 class DocumentAnalysisRequest(BaseModel):
@@ -69,45 +69,51 @@ def create_analysis_prompt(text: str, language: str) -> str:
     Create the prompt for the LLM based on language
     """
     if language == "fr":
-        prompt = f"""Tu es un assistant d'analyse de documents. Analyse le document suivant et fournis:
+        prompt = f"""Analyse ce document et fournis une réponse structurée.
 
-1. Un résumé concis (2-3 phrases maximum)
-2. Les mots-clés principaux (5-10 mots)
-3. Les points clés importants (3-5 points)
+IMPORTANT: Suis EXACTEMENT ce format:
 
-Document:
-{text}
+RÉSUMÉ:
+[Écris un résumé de 2-3 phrases du document]
 
-Réponds UNIQUEMENT au format suivant:
-RÉSUMÉ: [ton résumé ici]
-MOTS-CLÉS: [mot1, mot2, mot3, ...]
+MOTS-CLÉS:
+[Liste 5-7 mots-clés séparés par des virgules]
+
 POINTS CLÉS:
-- [point 1]
-- [point 2]
-- [point 3]"""
-    else:
-        prompt = f"""You are a document analysis assistant. Analyze the following document and provide:
+- [Premier point important]
+- [Deuxième point important]
+- [Troisième point important]
 
-1. A concise summary (2-3 sentences maximum)
-2. Main keywords (5-10 words)
-3. Important key points (3-5 points)
-
-Document:
+Document à analyser:
 {text}
 
-Respond ONLY in the following format:
-SUMMARY: [your summary here]
-KEYWORDS: [word1, word2, word3, ...]
+Réponds maintenant en suivant le format ci-dessus:"""
+    else:
+        prompt = f"""Analyze this document and provide a structured response.
+
+IMPORTANT: Follow this EXACT format:
+
+SUMMARY:
+[Write a 2-3 sentence summary of the document]
+
+KEYWORDS:
+[List 5-7 keywords separated by commas]
+
 KEY POINTS:
-- [point 1]
-- [point 2]
-- [point 3]"""
+- [First important point]
+- [Second important point]
+- [Third important point]
+
+Document to analyze:
+{text}
+
+Now respond following the format above:"""
     
     return prompt
 
 def parse_llm_response(response: str, language: str) -> dict:
     """
-    Parse the LLM response into structured data
+    Parse the LLM response into structured data with improved flexibility
     """
     result = {
         "summary": "",
@@ -116,41 +122,117 @@ def parse_llm_response(response: str, language: str) -> dict:
     }
     
     try:
-        # Extract summary
+        # Log the raw response for debugging
+        print(f"Raw LLM Response (first 500 chars): {response[:500]}")
+        
+        # More flexible patterns that handle various formats
         if language == "fr":
-            summary_match = re.search(r'RÉSUMÉ:\s*(.+?)(?=MOTS-CLÉS:|$)', response, re.DOTALL | re.IGNORECASE)
+            # Try multiple variations of headers
+            summary_patterns = [
+                r'RÉSUMÉ:\s*(.+?)(?=MOTS[-\s]CLÉS|KEYWORDS|$)',
+                r'Résumé:\s*(.+?)(?=MOTS[-\s]CLÉS|KEYWORDS|$)',
+                r'résumé:\s*(.+?)(?=MOTS[-\s]CLÉS|KEYWORDS|$)',
+                r'\*\*RÉSUMÉ\*\*:\s*(.+?)(?=\*\*MOTS|MOTS|$)',
+            ]
+            keywords_patterns = [
+                r'MOTS[-\s]CLÉS:\s*(.+?)(?=POINTS[-\s]CLÉS|KEY POINTS|$)',
+                r'Mots[-\s]clés:\s*(.+?)(?=POINTS[-\s]CLÉS|KEY POINTS|$)',
+                r'KEYWORDS:\s*(.+?)(?=POINTS[-\s]CLÉS|KEY POINTS|$)',
+                r'\*\*MOTS[-\s]CLÉS\*\*:\s*(.+?)(?=\*\*POINTS|POINTS|$)',
+            ]
+            points_patterns = [
+                r'POINTS[-\s]CLÉS:\s*(.+)$',
+                r'Points[-\s]clés:\s*(.+)$',
+                r'KEY POINTS:\s*(.+)$',
+                r'\*\*POINTS[-\s]CLÉS\*\*:\s*(.+)$',
+            ]
         else:
-            summary_match = re.search(r'SUMMARY:\s*(.+?)(?=KEYWORDS:|$)', response, re.DOTALL | re.IGNORECASE)
+            summary_patterns = [
+                r'SUMMARY:\s*(.+?)(?=KEYWORDS|$)',
+                r'Summary:\s*(.+?)(?=KEYWORDS|$)',
+                r'\*\*SUMMARY\*\*:\s*(.+?)(?=\*\*KEYWORDS|KEYWORDS|$)',
+            ]
+            keywords_patterns = [
+                r'KEYWORDS:\s*(.+?)(?=KEY POINTS|$)',
+                r'Keywords:\s*(.+?)(?=KEY POINTS|$)',
+                r'\*\*KEYWORDS\*\*:\s*(.+?)(?=\*\*KEY POINTS|KEY POINTS|$)',
+            ]
+            points_patterns = [
+                r'KEY POINTS:\s*(.+)$',
+                r'Key Points:\s*(.+)$',
+                r'\*\*KEY POINTS\*\*:\s*(.+)$',
+            ]
         
-        if summary_match:
-            result["summary"] = summary_match.group(1).strip()
+        # Try to extract summary
+        for pattern in summary_patterns:
+            summary_match = re.search(pattern, response, re.DOTALL | re.IGNORECASE)
+            if summary_match:
+                summary = summary_match.group(1).strip()
+                # Clean up markdown and extra whitespace
+                summary = re.sub(r'\*\*', '', summary)
+                summary = re.sub(r'\n+', ' ', summary)
+                summary = summary.strip()
+                if len(summary) > 20:  # Only accept if meaningful
+                    result["summary"] = summary
+                    break
         
-        # Extract keywords
-        if language == "fr":
-            keywords_match = re.search(r'MOTS-CLÉS:\s*(.+?)(?=POINTS CLÉS:|$)', response, re.DOTALL | re.IGNORECASE)
-        else:
-            keywords_match = re.search(r'KEYWORDS:\s*(.+?)(?=KEY POINTS:|$)', response, re.DOTALL | re.IGNORECASE)
+        # Try to extract keywords
+        for pattern in keywords_patterns:
+            keywords_match = re.search(pattern, response, re.DOTALL | re.IGNORECASE)
+            if keywords_match:
+                keywords_text = keywords_match.group(1).strip()
+                # Clean up markdown
+                keywords_text = re.sub(r'\*\*', '', keywords_text)
+                # Remove line breaks
+                keywords_text = re.sub(r'\n+', ' ', keywords_text)
+                # Split by comma or semicolon
+                keywords = re.split(r'[,;]\s*', keywords_text)
+                # Clean and filter
+                keywords = [k.strip() for k in keywords if k.strip()]
+                keywords = [k for k in keywords if len(k) > 2 and len(k) < 30][:10]
+                if keywords:
+                    result["keywords"] = keywords
+                    break
         
-        if keywords_match:
-            keywords_text = keywords_match.group(1).strip()
-            # Split by comma and clean
-            keywords = [k.strip() for k in keywords_text.split(',')]
-            result["keywords"] = [k for k in keywords if k and len(k) > 2][:10]
+        # Try to extract key points
+        for pattern in points_patterns:
+            points_match = re.search(pattern, response, re.DOTALL | re.IGNORECASE)
+            if points_match:
+                points_text = points_match.group(1).strip()
+                # Clean up markdown
+                points_text = re.sub(r'\*\*', '', points_text)
+                # Try multiple bullet point formats
+                points = re.findall(r'(?:^|\n)[\s]*[-•\*\d]+[\.\):\s]+(.+?)(?=\n[\s]*[-•\*\d]+|\n\n|$)', 
+                                   points_text, re.MULTILINE)
+                if not points:
+                    # Try numbered format
+                    points = re.findall(r'\d+\.\s*(.+?)(?=\n\d+\.|\n\n|$)', points_text, re.DOTALL)
+                
+                # Clean points
+                points = [p.strip() for p in points if p.strip()]
+                points = [p for p in points if len(p) > 10]  # Filter too short
+                if points:
+                    result["key_points"] = points[:5]  # Max 5 points
+                    break
         
-        # Extract key points
-        if language == "fr":
-            points_match = re.search(r'POINTS CLÉS:\s*(.+?)$', response, re.DOTALL | re.IGNORECASE)
-        else:
-            points_match = re.search(r'KEY POINTS:\s*(.+?)$', response, re.DOTALL | re.IGNORECASE)
-        
-        if points_match:
-            points_text = points_match.group(1).strip()
-            # Extract bullet points
-            points = re.findall(r'[-•]\s*(.+?)(?=\n[-•]|\n\n|$)', points_text, re.DOTALL)
-            result["key_points"] = [p.strip() for p in points if p.strip()]
+        # If nothing was extracted, try a simpler approach
+        if not result["summary"] and not result["keywords"] and not result["key_points"]:
+            # Split by double newlines and try to extract anything useful
+            sections = response.split('\n\n')
+            if len(sections) >= 3:
+                # First section might be summary
+                result["summary"] = sections[0].strip()[:500]
+                # Try to extract anything that looks like keywords
+                for section in sections[1:]:
+                    words = re.findall(r'\b[a-zA-ZÀ-ÿ]{4,}\b', section)
+                    if len(words) > 3:
+                        result["keywords"] = words[:10]
+                        break
         
     except Exception as e:
         print(f"Error parsing LLM response: {e}")
+        import traceback
+        traceback.print_exc()
     
     return result
 
@@ -165,20 +247,38 @@ async def call_ollama(prompt: str) -> str:
         "prompt": prompt,
         "stream": False,
         "options": {
-            "temperature": 0.3,  # Lower for more consistent output
+            "temperature": 0.3,
             "top_p": 0.9,
-            "max_tokens": MAX_TOKENS
+            "num_predict": MAX_TOKENS  # Ollama uses num_predict, not max_tokens
         }
     }
     
     try:
         async with httpx.AsyncClient(timeout=120.0) as client:
+            # First, verify Ollama is available
+            try:
+                tags_response = await client.get(f"http://{OLLAMA_HOST}/api/tags", timeout=5.0)
+                tags_response.raise_for_status()
+            except Exception as e:
+                raise HTTPException(
+                    status_code=503, 
+                    detail=f"Ollama service not available. Please ensure Ollama is running and the model is loaded. Error: {str(e)}"
+                )
+            
+            # Make the generation request
             response = await client.post(url, json=payload)
             response.raise_for_status()
             data = response.json()
             return data.get("response", "")
     except httpx.TimeoutException:
         raise HTTPException(status_code=504, detail="AI model timeout - document might be too long")
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 404:
+            raise HTTPException(
+                status_code=503, 
+                detail=f"Model '{MODEL_NAME}' not found. Please run: docker exec ollama ollama pull {MODEL_NAME}"
+            )
+        raise HTTPException(status_code=503, detail=f"AI service error: {str(e)}")
     except httpx.HTTPError as e:
         raise HTTPException(status_code=503, detail=f"AI service unavailable: {str(e)}")
     except Exception as e:

@@ -1,0 +1,5 @@
+fastapi==0.109.0           # Web framework for the API
+uvicorn[standard]==0.27.0  # Server to run FastAPI
+httpx==0.26.0              # HTTP client to call Ollama
+pydantic==2.5.3            # Data validation
+python-multipart==0.0.6    # Form data support
